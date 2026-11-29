@@ -17,6 +17,10 @@ spring:
   flyway:
     enabled: true
 
+krillion:
+  dev-seed: true
+  timezone: UTC
+
 server:
   port: 8080
   servlet:
