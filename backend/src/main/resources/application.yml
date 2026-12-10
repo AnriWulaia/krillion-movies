@@ -20,6 +20,8 @@ spring:
 krillion:
   dev-seed: true
   timezone: UTC
+  tmdb:
+    api-key: ${TMDB_API_KEY:}
 
 server:
   port: 8080
