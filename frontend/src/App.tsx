@@ -1,16 +1,28 @@
 import { useCallback, useEffect, useState } from 'react'
 import { api, ApiError, resetPlayerId, syncClock, type DailyQuestion, type DailyResponse, type User } from './api'
 import { AuthDialog } from './components/AuthDialog'
-import { DailyScreen, nextPlayable } from './components/DailyScreen'
+import { Lobby, Summary, nextPlayable } from './components/Lobby'
 import { QuestionScreen } from './components/QuestionScreen'
 
-type View = { kind: 'daily' } | { kind: 'question'; question: DailyQuestion }
+type View = { kind: 'lobby' } | { kind: 'question'; question: DailyQuestion } | { kind: 'summary' }
+
+/**
+ * Where to go for a given state of the day:
+ * - a question with a running clock is resumed straight away (reloading the page doesn't pause it)
+ * - everything finished shows the summary
+ * - otherwise the start screen
+ */
+function route(d: DailyResponse): View {
+  const running = d.questions.find((q) => q.state === 'IN_PROGRESS')
+  if (running) return { kind: 'question', question: running }
+  return nextPlayable(d) ? { kind: 'lobby' } : { kind: 'summary' }
+}
 
 export function App() {
   const [user, setUser] = useState<User | null>(null)
   const [daily, setDaily] = useState<DailyResponse | null>(null)
   const [error, setError] = useState<string | null>(null)
-  const [view, setView] = useState<View>({ kind: 'daily' })
+  const [view, setView] = useState<View>({ kind: 'lobby' })
   const [authOpen, setAuthOpen] = useState(false)
 
   const loadDaily = useCallback(async (): Promise<DailyResponse | null> => {
@@ -26,28 +38,36 @@ export function App() {
     }
   }, [])
 
+  const reload = useCallback(async () => {
+    const d = await loadDaily()
+    if (d) setView(route(d))
+  }, [loadDaily])
+
   useEffect(() => {
     // 401 just means "not logged in"
     api.me().then(setUser).catch(() => setUser(null))
-    void loadDaily()
-  }, [loadDaily])
+    void reload()
+  }, [reload])
 
-  async function backToDaily() {
-    setView({ kind: 'daily' })
-    await loadDaily()
-  }
-
-  async function goNext() {
+  /** After a question's result: straight into the next one, or the summary after the last. */
+  const onQuestionFinished = useCallback(async () => {
     const d = await loadDaily()
-    const next = d && nextPlayable(d)
-    setView(next ? { kind: 'question', question: next } : { kind: 'daily' })
+    if (!d) return
+    const next = nextPlayable(d)
+    setView(next ? { kind: 'question', question: next } : { kind: 'summary' })
+  }, [loadDaily])
+  // stable, so QuestionScreen's auto-advance timer isn't restarted by unrelated re-renders
+  const finishQuestion = useCallback(() => void onQuestionFinished(), [onQuestionFinished])
+
+  function start() {
+    const next = daily && nextPlayable(daily)
+    if (next) setView({ kind: 'question', question: next })
   }
 
   async function signedIn(u: User) {
     setUser(u)
     setAuthOpen(false)
-    setView({ kind: 'daily' })
-    await loadDaily()
+    await reload()
   }
 
   async function logout() {
@@ -56,49 +76,51 @@ export function App() {
     } finally {
       resetPlayerId()
       setUser(null)
-      setView({ kind: 'daily' })
-      await loadDaily()
+      await reload()
     }
   }
+
+  const playing = view.kind === 'question'
 
   return (
     <div className="app">
       <header className="topbar">
-        <h1 className="logo" onClick={() => void backToDaily()}>
+        <h1 className="logo">
           <span className="marquee">Krillion</span>
           <span className="logo-sub">Movies · the daily premiere</span>
         </h1>
-        <div className="account">
-          {user ? (
-            <>
-              <span className="muted">{user.displayName}</span>
-              <button className="link" onClick={() => void logout()}>
-                Sign out
+        {/* no account changes in the middle of a run */}
+        {!playing && (
+          <div className="account">
+            {user ? (
+              <>
+                <span className="muted">{user.displayName}</span>
+                <button className="link" onClick={() => void logout()}>
+                  Sign out
+                </button>
+              </>
+            ) : (
+              <button className="ghost" onClick={() => setAuthOpen(true)}>
+                Sign in
               </button>
-            </>
-          ) : (
-            <button className="ghost" onClick={() => setAuthOpen(true)}>
-              Sign in
-            </button>
-          )}
-        </div>
+            )}
+          </div>
+        )}
       </header>
 
       <main>
         {error && !daily && <p className="error center">{error}</p>}
         {!error && !daily && <p className="muted center">Loading…</p>}
-        {daily && view.kind === 'daily' && (
-          <DailyScreen daily={daily} onPlay={(q) => setView({ kind: 'question', question: q })} />
-        )}
+        {daily && view.kind === 'lobby' && <Lobby daily={daily} onStart={start} />}
         {daily && view.kind === 'question' && (
           <QuestionScreen
             key={view.question.id}
             question={view.question}
-            isLast={view.question.position === daily.questions.length}
-            onNext={() => void goNext()}
-            onBack={() => void backToDaily()}
+            total={daily.questions.length}
+            onFinished={finishQuestion}
           />
         )}
+        {daily && view.kind === 'summary' && <Summary daily={daily} />}
       </main>
 
       {authOpen && <AuthDialog onClose={() => setAuthOpen(false)} onSignedIn={(u) => void signedIn(u)} />}

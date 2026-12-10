@@ -3,9 +3,18 @@ import { api, ApiError, serverNow, syncClock, type DailyQuestion, type SearchRes
 import { AwardDrop } from './Award'
 import { SearchBox, resultKey } from './SearchBox'
 
-/** The server forgives 1 s of network delay; wait a bit longer before offering the next question. */
-const NEXT_AFTER_EXPIRY_MS = 1200
 const BASE_SECONDS = 30
+/**
+ * How long a time-out stays on screen before the game moves on by itself. It must be longer
+ * than the server's 1 s grace period, or starting the next question would be refused.
+ */
+const RESULT_HOLD_EXPIRED_MS = 2600
+
+/** For a correct answer: the statuette's fall (longer for rare answers), its landing, then a moment to read. */
+function resultHoldSolvedMs(points: number): number {
+  const depth = Math.min(1, Math.max(0, (points - 10) / 90))
+  return Math.round((0.45 + depth * 0.95 + 0.45) * 1000) + 1900
+}
 
 type Phase =
   | { kind: 'loading' }
@@ -22,12 +31,13 @@ interface GuessRow {
 
 interface Props {
   question: DailyQuestion
-  isLast: boolean
-  onNext: () => void
-  onBack: () => void
+  total: number
+  /** Called once the result has been shown: the parent moves on to the next question or the summary. */
+  onFinished: () => void
 }
 
-export function QuestionScreen({ question, isLast, onNext, onBack }: Props) {
+/** One question, start to finish. There is no way out of it: the game moves on by itself. */
+export function QuestionScreen({ question, total, onFinished }: Props) {
   const [phase, setPhase] = useState<Phase>({ kind: 'loading' })
   const [deadline, setDeadline] = useState(0)
   const [bonusesUsed, setBonusesUsed] = useState(0)
@@ -36,7 +46,7 @@ export function QuestionScreen({ question, isLast, onNext, onBack }: Props) {
   const [submitting, setSubmitting] = useState(false)
   const [flash, setFlash] = useState<string | null>(null)
   const [now, setNow] = useState(serverNow())
-  const [nextReady, setNextReady] = useState(false)
+  const [holdMs, setHoldMs] = useState<number | null>(null)
 
   // start (or resume) the attempt
   useEffect(() => {
@@ -50,6 +60,7 @@ export function QuestionScreen({ question, isLast, onNext, onBack }: Props) {
           setDeadline(Date.parse(s.deadlineAt!))
           setBonusesUsed(s.bonusesUsed ?? 0)
           setMaxBonuses(s.maxBonuses ?? 5)
+          setNow(serverNow())
           setPhase({ kind: 'playing' })
         } else if (s.state === 'SOLVED') {
           setPhase({ kind: 'solved', points: s.points ?? 0 })
@@ -80,16 +91,16 @@ export function QuestionScreen({ question, isLast, onNext, onBack }: Props) {
     }
   }, [phase.kind, deadline, remainingMs, submitting])
 
-  // after time runs out, let the server's grace period pass before allowing the next question
+  // show the result, then move on by itself
+  const finishedKind = phase.kind === 'solved' || phase.kind === 'expired' ? phase.kind : null
+  const solvedPoints = phase.kind === 'solved' ? phase.points : 0
   useEffect(() => {
-    if (phase.kind === 'solved') {
-      setNextReady(true)
-      return
-    }
-    if (phase.kind !== 'expired') return
-    const t = setTimeout(() => setNextReady(true), NEXT_AFTER_EXPIRY_MS)
+    if (!finishedKind) return
+    const ms = finishedKind === 'solved' ? resultHoldSolvedMs(solvedPoints) : RESULT_HOLD_EXPIRED_MS
+    setHoldMs(ms)
+    const t = setTimeout(onFinished, ms)
     return () => clearTimeout(t)
-  }, [phase.kind])
+  }, [finishedKind, solvedPoints, onFinished])
 
   const onPick = useCallback(
     async (r: SearchResult) => {
@@ -107,8 +118,8 @@ export function QuestionScreen({ question, isLast, onNext, onBack }: Props) {
           case 'WRONG':
             setGuesses((list) => [...list, { key: resultKey(r), title: r.title, correct: false }])
             setDeadline(Date.parse(g.deadlineAt!))
-            setBonusesUsed(g.bonusesUsed ?? 0)
             setFlash(g.bonusesUsed !== bonusesUsed ? 'Wrong · +2 s' : 'Wrong')
+            setBonusesUsed(g.bonusesUsed ?? 0)
             break
           case 'DUPLICATE_GUESS':
             setFlash('Already guessed')
@@ -136,18 +147,27 @@ export function QuestionScreen({ question, isLast, onNext, onBack }: Props) {
   return (
     <section className="question">
       <div className="question-top">
-        <button className="link" onClick={onBack}>
-          ← All questions
-        </button>
         <span className="muted">
-          Question {question.position} of 7 · {question.acceptedType}
+          Question {question.position} of {total} · {question.acceptedType}
+        </span>
+        <span className="progress-dots" aria-hidden="true">
+          {Array.from({ length: total }, (_, i) => (
+            <span key={i} className={i + 1 < question.position ? 'done' : i + 1 === question.position ? 'now' : ''} />
+          ))}
         </span>
       </div>
 
       <h2 className="question-text">{question.text}</h2>
 
       {phase.kind === 'loading' && <p className="muted">Starting…</p>}
-      {phase.kind === 'error' && <p className="error">{phase.message}</p>}
+      {phase.kind === 'error' && (
+        <div className="result expired">
+          <p className="error">{phase.message}</p>
+          <button className="primary" onClick={onFinished}>
+            Try again
+          </button>
+        </div>
+      )}
 
       {phase.kind === 'playing' && (
         <>
@@ -155,17 +175,13 @@ export function QuestionScreen({ question, isLast, onNext, onBack }: Props) {
             <div className="timer-bar" style={{ transform: `scaleX(${fraction})` }} />
             <span className="timer-text">{seconds}s</span>
           </div>
-          <p className="muted small">
-            Wrong guesses add 2 s ({maxBonuses - bonusesUsed} left)
-          </p>
+          <p className="muted small">Wrong guesses add 2 s ({maxBonuses - bonusesUsed} left)</p>
           <SearchBox type={question.acceptedType} disabled={submitting} guessed={guessed} onPick={onPick} />
           {flash && <p className="flash">{flash}</p>}
         </>
       )}
 
-      {phase.kind === 'solved' && (
-        <AwardDrop points={phase.points} sharePercent={phase.sharePercent} />
-      )}
+      {phase.kind === 'solved' && <AwardDrop points={phase.points} sharePercent={phase.sharePercent} />}
 
       {phase.kind === 'expired' && (
         <div className="result expired">
@@ -184,10 +200,11 @@ export function QuestionScreen({ question, isLast, onNext, onBack }: Props) {
         </ul>
       )}
 
-      {(phase.kind === 'solved' || phase.kind === 'expired') && (
-        <button className="primary" disabled={!nextReady} onClick={isLast ? onBack : onNext}>
-          {isLast ? 'See results' : 'Next question →'}
-        </button>
+      {finishedKind && holdMs !== null && (
+        <div className="up-next">
+          <span className="muted small">{question.position === total ? 'Final results…' : 'Next question…'}</span>
+          <div className="up-next-bar" style={{ animationDuration: `${holdMs}ms` }} />
+        </div>
       )}
     </section>
   )

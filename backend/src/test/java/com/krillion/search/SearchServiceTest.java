@@ -47,7 +47,7 @@ class SearchServiceTest {
     private final FakeTmdb tmdb = new FakeTmdb();
     private final MutableClock clock = new MutableClock();
     private final SearchService service =
-            new SearchService(tmdb, new SearchCache(Duration.ofMinutes(10), 100, clock));
+            new SearchService(tmdb, new SearchCache(Duration.ofMinutes(10), 100, clock), null, "tmdb");
 
     @Test
     void trimsAndCollapsesSpaces() {
@@ -102,6 +102,12 @@ class SearchServiceTest {
         assertThatThrownBy(() -> service.search("alien", "game"))
                 .isInstanceOf(BadRequestException.class)
                 .hasMessageContaining("movie, tv or person");
+    }
+
+    @Test
+    void rejectsUnknownSource() {
+        assertThatThrownBy(() -> new SearchService(tmdb, null, null, "google"))
+                .isInstanceOf(IllegalArgumentException.class);
     }
 
     @Test

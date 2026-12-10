@@ -20,6 +20,9 @@ spring:
 krillion:
   dev-seed: true
   timezone: UTC
+  search:
+    # local = seeded answers plus decoys (no TMDB key needed). Switch to tmdb once TMDB_API_KEY is real.
+    source: ${SEARCH_SOURCE:local}
   tmdb:
     api-key: ${TMDB_API_KEY:}
 

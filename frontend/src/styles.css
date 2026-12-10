@@ -96,13 +96,34 @@ input { font: inherit; }
 .link { background: none; border: 0; color: var(--muted); padding: 0; }
 .link:hover { color: var(--text); }
 
-/* ---- daily ---- */
-.daily-head { display: flex; justify-content: space-between; align-items: flex-end; }
-.daily-head h2 { margin: 0; font-size: 1.6rem; font-family: 'Didot', 'Bodoni MT', Georgia, serif; letter-spacing: 0.01em; }
-.daily-head p { margin: 4px 0 16px; }
-.score { display: flex; align-items: flex-end; gap: 14px; margin-bottom: 12px; }
-.score > div:first-child { display: flex; flex-direction: column; align-items: flex-end; }
+/* ---- start screen and summary ---- */
+.lobby, .summary { text-align: center; }
+.eyebrow { margin: 8px 0 0; font-size: 0.75rem; letter-spacing: 0.3em; text-transform: uppercase; color: var(--muted); }
+.lobby-title { margin: 6px 0 8px; font-family: 'Didot', 'Bodoni MT', Georgia, serif; font-size: 2.6rem; font-weight: 700; color: #ffe9a8; text-shadow: 0 0 24px #f5c51833; }
+.lobby-sub { margin: 0 0 28px; color: var(--muted); }
+.lobby-progress { display: flex; justify-content: center; align-items: center; gap: 18px; margin: 0 0 24px; text-align: left; }
 .score-value { font-size: 2.2rem; font-weight: 800; color: var(--accent); line-height: 1; }
+.score-value.big { font-size: 3rem; }
+.center-text { text-align: center; }
+
+.rules { margin-top: 32px; text-align: left; color: var(--muted); background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 16px 20px; }
+.rules h3 { margin: 0 0 6px; color: var(--text); font-size: 0.8rem; letter-spacing: 0.25em; text-transform: uppercase; }
+.rules ul { margin: 0; padding-left: 20px; }
+.rules li { margin: 4px 0; }
+
+/* the end-of-day result reads like closing credits */
+.credits { list-style: none; padding: 0; margin: 8px 0 24px; text-align: left; display: grid; gap: 6px; }
+.credits li {
+  display: grid; grid-template-columns: 1fr auto; gap: 12px; align-items: center;
+  background:
+    repeating-linear-gradient(180deg, #2a2e39 0 5px, transparent 5px 10px) 5px 0 / 5px 100% no-repeat,
+    var(--panel);
+  border: 1px solid var(--line); border-radius: var(--radius); padding: 10px 14px 10px 20px;
+}
+.credits-text { font-size: 0.95rem; }
+.credits-points { font-weight: 700; white-space: nowrap; }
+.credits li.solved .credits-points { color: var(--ok); }
+.credits li.missed .credits-points { color: var(--muted); font-weight: 400; font-size: 0.85rem; }
 
 /* the day's total: a strip of film the statuette has fallen down */
 .reel { position: relative; width: 44px; height: 110px; }
@@ -115,28 +136,6 @@ input { font: inherit; }
   border-radius: 3px;
 }
 .reel-figure { position: absolute; left: 50%; transform: translateX(-50%); transition: top 1.2s cubic-bezier(0.5, 0, 0.75, 0); display: flex; justify-content: center; filter: drop-shadow(0 2px 4px #000); }
-.done { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 16px; text-align: center; margin: 8px 0 24px; }
-
-.qlist { list-style: none; padding: 0; margin: 0; display: grid; gap: 8px; }
-/* each question is a film frame, with sprocket holes down the left edge */
-.qcard {
-  display: grid; grid-template-columns: 32px 1fr auto; align-items: center; gap: 12px;
-  background:
-    repeating-linear-gradient(180deg, #2a2e39 0 5px, transparent 5px 10px) 5px 0 / 5px 100% no-repeat,
-    var(--panel);
-  border: 1px solid var(--line); border-radius: var(--radius); padding: 12px 14px 12px 20px;
-}
-.qcard.next { border-color: var(--accent); }
-.qnum { width: 28px; height: 28px; border-radius: 50%; display: grid; place-items: center; background: var(--panel-2); font-weight: 700; font-size: 0.9rem; }
-.qcard.solved .qnum { background: var(--ok); color: #04150d; }
-.qcard.expired .qnum { background: var(--panel-2); color: var(--bad); }
-.qtext { font-size: 0.95rem; }
-.qstate { font-size: 0.85rem; color: var(--muted); white-space: nowrap; }
-.qcard.solved .qstate { color: var(--ok); font-weight: 700; }
-
-.rules { margin-top: 28px; color: var(--muted); }
-.rules summary { cursor: pointer; }
-.rules ul { padding-left: 20px; }
 
 /* ---- question ---- */
 .question-top { display: flex; justify-content: space-between; align-items: center; font-size: 0.9rem; }
@@ -160,6 +159,16 @@ input { font: inherit; }
 .search-note { padding: 10px; color: var(--muted); }
 
 .flash { color: var(--bad); font-weight: 600; margin: 10px 0 0; }
+
+.progress-dots { display: flex; gap: 6px; }
+.progress-dots span { width: 8px; height: 8px; border-radius: 50%; background: var(--line); }
+.progress-dots span.done { background: #f5c51888; }
+.progress-dots span.now { background: var(--accent); box-shadow: 0 0 8px var(--accent); }
+
+/* "Next question…" with a bar that runs out when the game moves on */
+.up-next { display: grid; gap: 6px; margin-top: 8px; }
+.up-next-bar { height: 3px; border-radius: 3px; background: var(--accent); transform-origin: left; animation: up-next linear both; }
+@keyframes up-next { from { transform: scaleX(1); } to { transform: scaleX(0); } }
 
 .guesses { list-style: none; padding: 0; margin: 20px 0; display: flex; flex-wrap: wrap; gap: 6px; }
 .guesses li { padding: 4px 10px; border-radius: 999px; background: var(--panel); border: 1px solid var(--line); font-size: 0.9rem; }
@@ -232,6 +241,5 @@ input { font: inherit; }
 
 @media (max-width: 520px) {
   .question-text { font-size: 1.3rem; }
-  .qcard { grid-template-columns: 28px 1fr; }
-  .qstate { grid-column: 2; }
+  .lobby-title { font-size: 2rem; }
 }
