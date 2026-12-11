@@ -3,6 +3,7 @@ package com.krillion.dev;
 import com.krillion.daily.DailySet;
 import com.krillion.daily.DailySetQuestion;
 import com.krillion.daily.DailySetQuestionRepository;
+import com.krillion.daily.DailySetCreator;
 import com.krillion.daily.DailySetRepository;
 import com.krillion.daily.GameDay;
 import com.krillion.question.Question;
@@ -27,12 +28,15 @@ import java.util.HexFormat;
 import java.util.List;
 
 /**
- * DEV ONLY. creates today's daily set with 7 hand-made questions. Switched on with "krillion.dev-seed: true".
- * - Does nothing if today's set already exists, so restarting never creates duplicates.
+ * DEV ONLY. Fills a day with the same 7 hand-made questions. Switched on with "krillion.dev-seed: true".
+ * - Creates today's set on startup; DailyScheduler asks it for tomorrow's ahead of time.
+ * - Does nothing if the set already exists, so restarting never creates duplicates.
+ * - Each date gets its own copies of the questions (the date is part of the hash), so a player's
+ *   attempts from yesterday don't block the same question today.
  */
 @Component
 @ConditionalOnProperty(name = "krillion.dev-seed", havingValue = "true")
-public class DevDataSeeder implements CommandLineRunner {
+public class DevDataSeeder implements CommandLineRunner, DailySetCreator {
 
     private static final Logger log = LoggerFactory.getLogger(DevDataSeeder.class);
 
@@ -55,25 +59,30 @@ public class DevDataSeeder implements CommandLineRunner {
     }
 
     @Override
-    @Transactional
+    @Transactional  // a call to createFor from inside this class doesn't go through its proxy
     public void run(String... args) {
-        LocalDate today = gameDay.today();
-        if (dailySets.findByPlayDate(today).isPresent()) {
-            log.info("Dev seed: the daily set for {} already exists, nothing to do", today);
+        createFor(gameDay.today());
+    }
+
+    @Override
+    @Transactional
+    public void createFor(LocalDate date) {
+        if (dailySets.findByPlayDate(date).isPresent()) {
+            log.info("Dev seed: the daily set for {} already exists, nothing to do", date);
             return;
         }
 
-        DailySet set = dailySets.save(new DailySet(today));
+        DailySet set = dailySets.save(new DailySet(date));
         int position = 1;
         for (Seed seed : seeds()) {
-            Question question = findOrCreate(seed);
+            Question question = findOrCreate(seed, date);
             dailySetQuestions.save(new DailySetQuestion(set.getId(), position++, question.getId()));
         }
-        log.info("Dev seed: created the daily set for {} with {} questions", today, position - 1);
+        log.info("Dev seed: created the daily set for {} with {} questions", date, position - 1);
     }
 
-    private Question findOrCreate(Seed seed) {
-        String hash = sha256(seed.ruleType() + "|" + seed.ruleParams());
+    private Question findOrCreate(Seed seed, LocalDate date) {
+        String hash = sha256(seed.ruleType() + "|" + seed.ruleParams() + "|" + date);
         return questions.findByQuestionHash(hash).orElseGet(() -> {
             String mediaType = seed.acceptedType().value();
             Question question = questions.save(new Question(

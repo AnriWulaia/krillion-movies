@@ -16,7 +16,8 @@ import java.time.Instant;
  * Base for tests against a real PostgreSQL (Testcontainers). Every test starts with empty game
  * tables and the clock at {@link #START}. The dev seeder is off so tests build their own data.
  */
-@SpringBootTest(properties = {"krillion.dev-seed=false", "krillion.search.source=local"})
+@SpringBootTest(properties = {
+        "krillion.dev-seed=false", "krillion.search.source=local", "krillion.schedule.enabled=false"})
 @Import({TestcontainersConfiguration.class, IntegrationTestBase.ClockConfig.class})
 public abstract class IntegrationTestBase {
 

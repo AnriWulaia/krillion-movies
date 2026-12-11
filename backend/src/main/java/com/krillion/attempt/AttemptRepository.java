@@ -20,6 +20,9 @@ public interface AttemptRepository extends JpaRepository<QuestionAttempt, Long> 
     //All of a player's attempts on one day, for the daily overview.
     List<QuestionAttempt> findByPlayerIdAndPlayDate(UUID playerId, LocalDate playDate);
 
+    /** Every player's attempt at one question on one day, for finalizing the day. */
+    List<QuestionAttempt> findByPlayDateAndQuestionId(LocalDate playDate, Long questionId);
+
     // Loads the attempt and locks its row until the transaction ends (SELECT ... FOR UPDATE)
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select a from QuestionAttempt a where a.playerId = :playerId and a.questionId = :questionId")

@@ -14,6 +14,8 @@ public interface QuestionValidAnswerRepository
 
     long countByIdQuestionId(Long questionId);
 
+    List<QuestionValidAnswer> findByIdQuestionId(Long questionId);
+
     /** Used by the local (no TMDB) search: every stored answer of a type whose title contains the text. */
     List<QuestionValidAnswer> findByIdMediaTypeAndTitleContainingIgnoreCase(String mediaType, String title);
 

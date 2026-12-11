@@ -5,6 +5,8 @@ import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
+import java.util.List;
+
 public interface AnswerStatRepository extends JpaRepository<AnswerStat, AnswerStatId> {
 
     /**
@@ -25,4 +27,7 @@ public interface AnswerStatRepository extends JpaRepository<AnswerStat, AnswerSt
     /** Solves of a question with any answer (0 if nobody solved it yet). */
     @Query("select coalesce(sum(s.pickCount), 0L) from AnswerStat s where s.id.questionId = :questionId")
     long totalSolves(@Param("questionId") Long questionId);
+
+    /** All answers players solved a question with, and how often. */
+    List<AnswerStat> findByIdQuestionId(Long questionId);
 }
