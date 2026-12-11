@@ -30,7 +30,17 @@ export function App() {
 
   const loadDaily = useCallback(async (): Promise<DailyResponse | null> => {
     try {
-      const d = await api.daily()
+      let d: DailyResponse
+      try {
+        d = await api.daily()
+      } catch (e) {
+        // this browser's id belongs to an account whose session is gone (expired, or the
+        // server restarted): continue as a new anonymous player until the user signs in again
+        if (!(e instanceof ApiError) || e.code !== 'ACCOUNT_SIGN_IN_REQUIRED') throw e
+        resetPlayerId()
+        setUser(null)
+        d = await api.daily()
+      }
       syncClock(d.serverTime)
       dateRef.current = d.date
       setDaily(d)

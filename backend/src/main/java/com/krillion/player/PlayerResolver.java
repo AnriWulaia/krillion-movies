@@ -3,6 +3,7 @@ package com.krillion.player;
 import com.krillion.auth.AppUser;
 import com.krillion.auth.AppUserRepository;
 import com.krillion.common.BadRequestException;
+import com.krillion.common.SignInRequiredException;
 import org.springframework.security.authentication.AnonymousAuthenticationToken;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
@@ -13,7 +14,8 @@ import java.util.UUID;
 /**
  * Works out who is playing for a game request:
  *  1. logged in (session cookie) -> the player that belongs to the account
- *  2. otherwise the X-Player-Id header -> that anonymous player (created on first use)
+ *  2. otherwise the X-Player-Id header -> that anonymous player (created on first use);
+ *     a UUID that belongs to an account gives 401 until the user signs in
  *  3. otherwise -> 400
  *
  * A logged-in user always wins over the header.
@@ -42,6 +44,12 @@ public class PlayerResolver {
         if (headerPlayerId == null) {
             throw new BadRequestException("X-Player-Id header is required");
         }
-        return players.getOrCreate(headerPlayerId).getId();
+        Player player = players.getOrCreate(headerPlayerId);
+        // an account's player is only playable while logged in, otherwise anyone who knows
+        // (or copies) the UUID could play and score as that account
+        if (player.isRegistered()) {
+            throw new SignInRequiredException("This player belongs to an account: sign in to play as it");
+        }
+        return player.getId();
     }
 }

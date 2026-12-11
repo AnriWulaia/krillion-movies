@@ -37,6 +37,12 @@ public class GlobalExceptionHandler {
                 .body(new ApiError("TOO_MANY_REQUESTS", e.getMessage()));
     }
 
+    @ExceptionHandler(SignInRequiredException.class)
+    ResponseEntity<ApiError> signInRequired(SignInRequiredException e) {
+        return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
+                .body(new ApiError("ACCOUNT_SIGN_IN_REQUIRED", e.getMessage()));
+    }
+
     @ExceptionHandler(ServiceUnavailableException.class)
     ResponseEntity<ApiError> serviceUnavailable(ServiceUnavailableException e) {
         return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE)
