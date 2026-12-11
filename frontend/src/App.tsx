@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { api, ApiError, resetPlayerId, syncClock, type DailyQuestion, type DailyResponse, type User } from './api'
 import { AuthDialog } from './components/AuthDialog'
 import { Lobby, Summary, nextPlayable } from './components/Lobby'
@@ -25,10 +25,14 @@ export function App() {
   const [view, setView] = useState<View>({ kind: 'lobby' })
   const [authOpen, setAuthOpen] = useState(false)
 
+  // the date of the day being played, readable inside callbacks without re-creating them
+  const dateRef = useRef<string | null>(null)
+
   const loadDaily = useCallback(async (): Promise<DailyResponse | null> => {
     try {
       const d = await api.daily()
       syncClock(d.serverTime)
+      dateRef.current = d.date
       setDaily(d)
       setError(null)
       return d
@@ -51,8 +55,14 @@ export function App() {
 
   /** After a question's result: straight into the next one, or the summary after the last. */
   const onQuestionFinished = useCallback(async () => {
+    const playedDate = dateRef.current
     const d = await loadDaily()
     if (!d) return
+    if (playedDate && d.date !== playedDate) {
+      // the run crossed midnight: don't roll straight into the new day's first question
+      setView(route(d))
+      return
+    }
     const next = nextPlayable(d)
     setView(next ? { kind: 'question', question: next } : { kind: 'summary' })
   }, [loadDaily])

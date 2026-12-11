@@ -266,6 +266,15 @@ class AttemptServiceIntegrationTest extends IntegrationTestBase {
         }
 
         @Test
+        void aQuestionStartedBeforeMidnightCanBeAnsweredAfterIt() {
+            clock.set(START.atZone(ZoneOffset.UTC).toLocalDate().atTime(23, 59, 50).toInstant(ZoneOffset.UTC));
+            service.start(player, q1.getId());
+            clock.advance(Duration.ofSeconds(15));   // 00:00:05 the next day, which has no set
+
+            assertThat(guess(q1, INCEPTION).result()).isEqualTo(Result.CORRECT);
+        }
+
+        @Test
         void rareAnswersScoreMoreThanCommonOnes() {
             service.start(player, q1.getId());
             int rare = guess(q1, MEMENTO).points();

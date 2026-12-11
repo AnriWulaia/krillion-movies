@@ -112,17 +112,19 @@ public class AttemptService {
     @Transactional
     public GuessResponse guess(UUID playerId, Long questionId, String rawMediaType, Long tmdbId) {
         Instant now = clock.instant();
-        TodaysQuestion todays = loadTodaysQuestion(questionId);
-
         String mediaType = parseType(rawMediaType).value();
-        String accepted = todays.question().getAcceptedType();
-        if (!mediaType.equals(accepted)) {
-            throw new BadRequestException("This question accepts only " + accepted + " answers");
-        }
 
         // lock the attempt row: two guesses for the same attempt are handled one after the other
         QuestionAttempt attempt = attempts.findForUpdate(playerId, questionId)
                 .orElseThrow(() -> new ConflictException("Start the question before guessing"));
+
+        // the attempt's own day, not today: a question started at 23:59:50 can still be
+        // answered at 00:00:05, its timer decides
+        Question question = loadQuestion(questionId, attempt.getPlayDate()).question();
+        String accepted = question.getAcceptedType();
+        if (!mediaType.equals(accepted)) {
+            throw new BadRequestException("This question accepts only " + accepted + " answers");
+        }
 
         if (attempt.getStatus() == AttemptStatus.SOLVED) {
             return GuessResponse.alreadySolved(attempt.getPoints());
@@ -191,13 +193,16 @@ public class AttemptService {
     private record TodaysQuestion(DailySet set, DailySetQuestion entry, Question question) {
     }
 
-    /** The question must be part of today's set, otherwise it cannot be played. */
+    /** A question can only be started if it is part of today's set. */
     private TodaysQuestion loadTodaysQuestion(Long questionId) {
-        LocalDate today = gameDay.today();
-        DailySet set = dailySets.findByPlayDate(today)
-                .orElseThrow(() -> new NotFoundException("There is no daily set for " + today));
+        return loadQuestion(questionId, gameDay.today());
+    }
+
+    private TodaysQuestion loadQuestion(Long questionId, LocalDate date) {
+        DailySet set = dailySets.findByPlayDate(date)
+                .orElseThrow(() -> new NotFoundException("There is no daily set for " + date));
         DailySetQuestion entry = dailySetQuestions.findByIdDailySetIdAndQuestionId(set.getId(), questionId)
-                .orElseThrow(() -> new NotFoundException("Question " + questionId + " is not part of today's set"));
+                .orElseThrow(() -> new NotFoundException("Question " + questionId + " is not part of the set for " + date));
         Question question = questions.findById(questionId)
                 .orElseThrow(() -> new NotFoundException("Question " + questionId + " does not exist"));
         return new TodaysQuestion(set, entry, question);
