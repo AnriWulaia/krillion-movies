@@ -87,6 +87,24 @@ export interface HistoryResponse {
   days: HistoryDay[]
 }
 
+export interface LeaderboardEntry {
+  rank: number
+  displayName: string
+  points: number
+  solved: number
+  days?: number
+  you: boolean
+}
+
+export interface LeaderboardResponse {
+  scope: 'daily' | 'all-time'
+  date?: string
+  finalized: boolean
+  players: number
+  entries: LeaderboardEntry[]
+  you?: LeaderboardEntry
+}
+
 /** Any non-2xx answer. code and message come from the backend's ApiError body when there is one. */
 export class ApiError extends Error {
   readonly status: number
@@ -170,6 +188,9 @@ export const api = {
 
   me: () => request<User>('GET', '/api/me'),
   history: (days = 30) => request<HistoryResponse>('GET', `/api/me/history?days=${days}`),
+  leaderboardDaily: (date?: string) =>
+    request<LeaderboardResponse>('GET', `/api/leaderboard/daily${date ? `?date=${date}` : ''}`),
+  leaderboardAllTime: () => request<LeaderboardResponse>('GET', '/api/leaderboard/all-time'),
   login: (email: string, password: string) => request<User>('POST', '/api/auth/login', { email, password }),
   register: (email: string, password: string) => request<User>('POST', '/api/auth/register', { email, password }),
   logout: () => request<void>('POST', '/api/auth/logout'),

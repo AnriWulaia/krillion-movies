@@ -65,7 +65,7 @@ export function Lobby({ daily, onStart }: { daily: DailyResponse; onStart: () =>
 }
 
 /** After the last question: the day's result. */
-export function Summary({ daily }: { daily: DailyResponse }) {
+export function Summary({ daily, onLeaderboard }: { daily: DailyResponse; onLeaderboard: () => void }) {
   const total = totalPoints(daily)
   const solved = daily.questions.filter((q) => q.state === 'SOLVED').length
 
@@ -93,6 +93,9 @@ export function Summary({ daily }: { daily: DailyResponse }) {
         ))}
       </ol>
 
+      <button className="primary" onClick={onLeaderboard}>
+        See today's leaderboard
+      </button>
       <p className="muted center-text">New questions tomorrow.</p>
     </section>
   )

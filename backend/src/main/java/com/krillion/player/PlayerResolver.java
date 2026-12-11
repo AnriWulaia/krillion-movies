@@ -9,6 +9,7 @@ import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Component;
 
+import java.util.Optional;
 import java.util.UUID;
 
 /**
@@ -33,13 +34,9 @@ public class PlayerResolver {
 
     /** @param headerPlayerId the X-Player-Id header value, or null if the request had none */
     public UUID resolve(UUID headerPlayerId) {
-        Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
-        if (authentication != null
-                && authentication.isAuthenticated()
-                && !(authentication instanceof AnonymousAuthenticationToken)) {
-            AppUser user = users.findByEmail(authentication.getName())
-                    .orElseThrow(() -> new IllegalStateException("Logged-in user no longer exists"));
-            return players.getByUserId(user.getId()).getId();
+        Optional<UUID> signedIn = signedInPlayer();
+        if (signedIn.isPresent()) {
+            return signedIn.get();
         }
         if (headerPlayerId == null) {
             throw new BadRequestException("X-Player-Id header is required");
@@ -51,5 +48,18 @@ public class PlayerResolver {
             throw new SignInRequiredException("This player belongs to an account: sign in to play as it");
         }
         return player.getId();
+    }
+
+    /** The logged-in account's player, or empty when nobody is logged in. Never creates anything. */
+    public Optional<UUID> signedInPlayer() {
+        Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
+        if (authentication == null
+                || !authentication.isAuthenticated()
+                || authentication instanceof AnonymousAuthenticationToken) {
+            return Optional.empty();
+        }
+        AppUser user = users.findByEmail(authentication.getName())
+                .orElseThrow(() -> new IllegalStateException("Logged-in user no longer exists"));
+        return Optional.of(players.getByUserId(user.getId()).getId());
     }
 }

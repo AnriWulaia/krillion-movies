@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { api, ApiError, resetPlayerId, syncClock, type DailyQuestion, type DailyResponse, type User } from './api'
 import { AuthDialog } from './components/AuthDialog'
 import { History } from './components/History'
+import { Leaderboard } from './components/Leaderboard'
 import { Lobby, Summary, nextPlayable } from './components/Lobby'
 import { QuestionScreen } from './components/QuestionScreen'
 
@@ -10,6 +11,7 @@ type View =
   | { kind: 'question'; question: DailyQuestion }
   | { kind: 'summary' }
   | { kind: 'history' }
+  | { kind: 'leaderboard' }
 
 /**
  * Where to go for a given state of the day:
@@ -92,7 +94,11 @@ export function App() {
   async function signedIn(u: User) {
     setUser(u)
     setAuthOpen(false)
-    await reload()
+    if (view.kind === 'leaderboard') {
+      await loadDaily()   // stay on the board: it reloads itself with your row marked
+    } else {
+      await reload()      // the account may have its own progress today
+    }
   }
 
   async function logout() {
@@ -124,6 +130,12 @@ export function App() {
           <nav className="account">
             <button className={`link${view.kind === 'lobby' || view.kind === 'summary' ? ' on' : ''}`} onClick={home}>
               Today
+            </button>
+            <button
+              className={`link${view.kind === 'leaderboard' ? ' on' : ''}`}
+              onClick={() => setView({ kind: 'leaderboard' })}
+            >
+              Leaderboard
             </button>
             {user && (
               <button
@@ -161,8 +173,19 @@ export function App() {
             onFinished={finishQuestion}
           />
         )}
-        {daily && view.kind === 'summary' && <Summary daily={daily} />}
+        {daily && view.kind === 'summary' && (
+          <Summary daily={daily} onLeaderboard={() => setView({ kind: 'leaderboard' })} />
+        )}
         {view.kind === 'history' && user && <History />}
+        {daily && view.kind === 'leaderboard' && (
+          // keyed by user, so signing in reloads the board with "you" marked
+          <Leaderboard
+            key={user?.playerId ?? 'anonymous'}
+            today={daily.date}
+            signedIn={user !== null}
+            onSignIn={() => setAuthOpen(true)}
+          />
+        )}
       </main>
 
       {authOpen && <AuthDialog onClose={() => setAuthOpen(false)} onSignedIn={(u) => void signedIn(u)} />}
