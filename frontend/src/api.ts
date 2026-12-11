@@ -57,6 +57,36 @@ export interface User {
   playerId: string
 }
 
+export interface HistoryItem {
+  position: number
+  text: string
+  acceptedType: MediaType
+  state: Exclude<QuestionState, 'NOT_STARTED'>
+  points: number
+  answer?: { mediaType: MediaType; tmdbId: number; title: string }
+}
+
+export interface HistoryDay {
+  date: string
+  finalized: boolean
+  points: number
+  solved: number
+  questionCount: number
+  questions: HistoryItem[]
+}
+
+export interface HistoryResponse {
+  summary: {
+    daysPlayed: number
+    totalPoints: number
+    solved: number
+    answered: number
+    averagePerDay: number
+    bestDay: { date: string; points: number } | null
+  }
+  days: HistoryDay[]
+}
+
 /** Any non-2xx answer. code and message come from the backend's ApiError body when there is one. */
 export class ApiError extends Error {
   readonly status: number
@@ -139,6 +169,7 @@ export const api = {
     request<SearchResult[]>('GET', `/api/search?q=${encodeURIComponent(q)}&type=${type}`, undefined, signal),
 
   me: () => request<User>('GET', '/api/me'),
+  history: (days = 30) => request<HistoryResponse>('GET', `/api/me/history?days=${days}`),
   login: (email: string, password: string) => request<User>('POST', '/api/auth/login', { email, password }),
   register: (email: string, password: string) => request<User>('POST', '/api/auth/register', { email, password }),
   logout: () => request<void>('POST', '/api/auth/logout'),

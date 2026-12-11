@@ -181,6 +181,22 @@ input { font: inherit; }
 .result.solved .result-points { color: var(--ok); }
 .result.expired .result-points { color: var(--bad); }
 
+/* ---- top bar navigation ---- */
+.account .link.on { color: var(--accent); }
+.user-name { padding-left: 12px; border-left: 1px solid var(--line); }
+
+/* ---- history ---- */
+.history { text-align: center; }
+.stats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin: 8px 0 28px; }
+.stat { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 14px 8px; }
+.stat-value { font-size: 1.7rem; font-weight: 800; color: var(--accent); line-height: 1.1; }
+.history-day { text-align: left; margin-bottom: 20px; }
+.history-day-head { display: flex; align-items: baseline; gap: 12px; margin-bottom: 4px; }
+.history-date { font-family: 'Didot', 'Bodoni MT', Georgia, serif; font-size: 1.15rem; }
+.history-points { margin-left: auto; font-weight: 800; color: var(--accent); font-size: 1.2rem; }
+.credits-answer { color: var(--muted); }
+.history .credits { margin: 0; }
+
 /* ---- the falling statuette ---- */
 .award-drop { display: grid; grid-template-columns: 96px 1fr; gap: 20px; align-items: center; background: var(--panel); border: 1px solid var(--ok); border-radius: var(--radius); padding: 14px 18px; margin-bottom: 16px; overflow: hidden; }
 .shaft {
@@ -242,4 +258,6 @@ input { font: inherit; }
 @media (max-width: 520px) {
   .question-text { font-size: 1.3rem; }
   .lobby-title { font-size: 2rem; }
+  .stats { grid-template-columns: repeat(2, 1fr); }
+  .user-name { display: none; }
 }

@@ -1,10 +1,15 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { api, ApiError, resetPlayerId, syncClock, type DailyQuestion, type DailyResponse, type User } from './api'
 import { AuthDialog } from './components/AuthDialog'
+import { History } from './components/History'
 import { Lobby, Summary, nextPlayable } from './components/Lobby'
 import { QuestionScreen } from './components/QuestionScreen'
 
-type View = { kind: 'lobby' } | { kind: 'question'; question: DailyQuestion } | { kind: 'summary' }
+type View =
+  | { kind: 'lobby' }
+  | { kind: 'question'; question: DailyQuestion }
+  | { kind: 'summary' }
+  | { kind: 'history' }
 
 /**
  * Where to go for a given state of the day:
@@ -102,19 +107,35 @@ export function App() {
 
   const playing = view.kind === 'question'
 
+  /** Back to today's game: the start screen, or the summary when the day is done. */
+  function home() {
+    if (daily) setView(route(daily))
+  }
+
   return (
     <div className="app">
       <header className="topbar">
-        <h1 className="logo">
+        <h1 className="logo" onClick={playing ? undefined : home} style={playing ? undefined : { cursor: 'pointer' }}>
           <span className="marquee">Krillion</span>
           <span className="logo-sub">Movies · the daily premiere</span>
         </h1>
-        {/* no account changes in the middle of a run */}
+        {/* no navigating and no account changes in the middle of a run */}
         {!playing && (
-          <div className="account">
+          <nav className="account">
+            <button className={`link${view.kind === 'lobby' || view.kind === 'summary' ? ' on' : ''}`} onClick={home}>
+              Today
+            </button>
+            {user && (
+              <button
+                className={`link${view.kind === 'history' ? ' on' : ''}`}
+                onClick={() => setView({ kind: 'history' })}
+              >
+                History
+              </button>
+            )}
             {user ? (
               <>
-                <span className="muted">{user.displayName}</span>
+                <span className="muted user-name">{user.displayName}</span>
                 <button className="link" onClick={() => void logout()}>
                   Sign out
                 </button>
@@ -124,7 +145,7 @@ export function App() {
                 Sign in
               </button>
             )}
-          </div>
+          </nav>
         )}
       </header>
 
@@ -141,6 +162,7 @@ export function App() {
           />
         )}
         {daily && view.kind === 'summary' && <Summary daily={daily} />}
+        {view.kind === 'history' && user && <History />}
       </main>
 
       {authOpen && <AuthDialog onClose={() => setAuthOpen(false)} onSignedIn={(u) => void signedIn(u)} />}
