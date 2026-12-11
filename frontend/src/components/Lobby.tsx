@@ -1,7 +1,8 @@
 import type { DailyQuestion, DailyResponse } from '../api'
-import { ReelMeter } from './Award'
+import { tierFor } from '../game/tiers'
+import { TierBadge } from './TierBadge'
 
-/** Questions are played in order: the first one that isn't finished is the one to play. */
+/** Prompts are played in order: the first one that isn't finished is the one to play. */
 export function nextPlayable(daily: DailyResponse): DailyQuestion | undefined {
   return daily.questions.find((q) => q.state === 'NOT_STARTED' || q.state === 'IN_PROGRESS')
 }
@@ -10,34 +11,48 @@ export function totalPoints(daily: DailyResponse): number {
   return daily.questions.reduce((sum, q) => sum + (q.points ?? 0), 0)
 }
 
-function formatDate(date: string): string {
-  return new Date(date + 'T00:00:00').toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' })
+function formatDate(date: string, style: 'long' | 'short' = 'long'): string {
+  return new Date(date + 'T00:00:00').toLocaleDateString(undefined, style === 'long'
+    ? { weekday: 'long', month: 'long', day: 'numeric' }
+    : { weekday: 'short', month: 'short', day: 'numeric' })
+}
+
+interface HomeProps {
+  daily: DailyResponse
+  onStart: () => void
+  onLeaderboard: () => void
 }
 
 /**
- * The start screen. Once the player presses the button, the questions run back to back with no
- * way to stop, so there is deliberately no list of questions here.
+ * The start screen. Once the player rolls film, the prompts run back to back with no way to
+ * stop, so there is deliberately no list of prompts here.
  */
-export function Lobby({ daily, onStart }: { daily: DailyResponse; onStart: () => void }) {
+export function Lobby({ daily, onStart, onLeaderboard }: HomeProps) {
   const next = nextPlayable(daily)
-  const played = daily.questions.length - daily.questions.filter((q) => q.state === 'NOT_STARTED').length
+  const count = daily.questions.length
+  const played = count - daily.questions.filter((q) => q.state === 'NOT_STARTED').length
   const total = totalPoints(daily)
 
   return (
-    <section className="lobby">
+    <section className="home" aria-labelledby="home-title">
       <p className="eyebrow">{formatDate(daily.date)}</p>
-      <h2 className="lobby-title">Today's premiere</h2>
-      <p className="lobby-sub">
-        {daily.questions.length} questions · 30 seconds each · rarer answers fall deeper
+      <h2 id="home-title" className="home-title">
+        Tonight's premiere
+      </h2>
+      <p className="home-sub">
+        {count} movie prompts · 30 seconds each · rarer answers win bigger awards
       </p>
 
       {played > 0 && (
-        <div className="lobby-progress">
-          <ReelMeter total={total} />
+        <div className="home-progress">
           <div>
-            <div className="score-value">{total}</div>
-            <div className="muted small">
-              {played} of {daily.questions.length} played
+            <div className="hud-label">Box office</div>
+            <div className="hud-value">{total}</div>
+          </div>
+          <div>
+            <div className="hud-label">Played</div>
+            <div className="hud-value">
+              {played}/{count}
             </div>
           </div>
         </div>
@@ -45,58 +60,70 @@ export function Lobby({ daily, onStart }: { daily: DailyResponse; onStart: () =>
 
       {next && (
         <button className="primary big" onClick={onStart}>
-          {played === 0 ? '▶ Roll film' : `▶ Continue · question ${next.position}`}
+          ▶ Roll film
         </button>
       )}
+      <div className="home-links">
+        <button className="link" onClick={onLeaderboard}>
+          Today's leaderboard
+        </button>
+      </div>
 
-      <div className="rules">
-        <h3>How to play</h3>
-        <ul>
-          <li>The same {daily.questions.length} questions for everyone, every day.</li>
-          <li>Once you start, the questions run back to back. No pausing, no going back.</li>
-          <li>Answer by picking a movie, show or person from the search box.</li>
-          <li>A wrong guess adds 2 seconds, up to 5 times. Guess as often as you like.</li>
-          <li>Many answers can be right. The fewer players who pick yours, the more points (10 to 100).</li>
-          <li>Crowd favourites barely move the statuette. Deep cuts send it falling. 700 is the bottom.</li>
-        </ul>
+      <div className="rules panel">
+        <h3>How it plays</h3>
+        <ol>
+          <li>{count} prompts a day, the same for everyone.</li>
+          <li>Answer each one by picking a title or a name from the search. 30 seconds a prompt.</li>
+          <li>A wrong pick adds 2 seconds, up to 5 times. Keep guessing.</li>
+          <li>The answer half the room gives barely counts. The one nobody thought of wins Best Picture.</li>
+          <li>Once the film rolls there is no pause and no going back.</li>
+        </ol>
       </div>
     </section>
   )
 }
 
-/** After the last question: the day's result. */
+/** After the last prompt: the day as closing credits. */
 export function Summary({ daily, onLeaderboard }: { daily: DailyResponse; onLeaderboard: () => void }) {
   const total = totalPoints(daily)
   const solved = daily.questions.filter((q) => q.state === 'SOLVED').length
 
   return (
-    <section className="summary">
+    <section className="summary" aria-labelledby="summary-title">
       <p className="eyebrow">{formatDate(daily.date)}</p>
-      <h2 className="lobby-title">That's a wrap</h2>
+      <h2 id="summary-title" className="home-title">
+        That's a wrap
+      </h2>
 
-      <div className="lobby-progress">
-        <ReelMeter total={total} />
-        <div>
-          <div className="score-value big">{total}</div>
-          <div className="muted small">
-            points · {solved} of {daily.questions.length} answered
-          </div>
+      <div className="box-office">
+        <div className="box-office-value">{total}</div>
+        <div className="muted">
+          box office · {solved} of {daily.questions.length} answered
         </div>
       </div>
 
       <ol className="credits">
-        {daily.questions.map((q) => (
-          <li key={q.id} className={q.state === 'SOLVED' ? 'solved' : 'missed'}>
-            <span className="credits-text">{q.text}</span>
-            <span className="credits-points">{q.state === 'SOLVED' ? `+${q.points}` : "time's up"}</span>
-          </li>
-        ))}
+        {daily.questions.map((q) => {
+          const tier = tierFor(q.state === 'SOLVED' ? (q.points ?? 0) : null)
+          return (
+            <li key={q.id} className={q.state === 'SOLVED' ? 'solved' : 'missed'}>
+              <TierBadge tier={tier} />
+              <span className="credits-text">
+                {q.text}
+                <span className="credits-sub">{tier.name}</span>
+              </span>
+              <span className="credits-points">{q.state === 'SOLVED' ? `+${q.points}` : "time's up"}</span>
+            </li>
+          )
+        })}
       </ol>
 
-      <button className="primary" onClick={onLeaderboard}>
-        See today's leaderboard
-      </button>
-      <p className="muted center-text">New questions tomorrow.</p>
+      <div className="summary-actions">
+        <button className="primary big" onClick={onLeaderboard}>
+          See today's leaderboard
+        </button>
+        <p className="muted small">New prompts at midnight.</p>
+      </div>
     </section>
   )
 }
