@@ -6,6 +6,7 @@ import com.krillion.attempt.dto.StartResponse;
 import com.krillion.common.BadRequestException;
 import com.krillion.common.ConflictException;
 import com.krillion.common.NotFoundException;
+import com.krillion.common.TooManyRequestsException;
 import com.krillion.question.Question;
 import com.krillion.support.IntegrationTestBase;
 import com.krillion.support.TestData;
@@ -22,6 +23,7 @@ import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.Callable;
 import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
@@ -63,6 +65,11 @@ class AttemptServiceIntegrationTest extends IntegrationTestBase {
 
     private GuessResponse guess(Question q, long tmdbId) {
         return service.guess(player, q.getId(), q.getAcceptedType(), tmdbId);
+    }
+
+    /** Guesses must be at least 500 ms apart. */
+    private void pause() {
+        clock.advance(Duration.ofMillis(600));
     }
 
     @Nested
@@ -170,6 +177,7 @@ class AttemptServiceIntegrationTest extends IntegrationTestBase {
             service.start(player, q1.getId());
             for (long id = 1000; id < 1007; id++) {
                 guess(q1, id);
+                pause();
             }
 
             QuestionAttempt a = attempts.findByPlayerIdAndQuestionId(player, q1.getId()).orElseThrow();
@@ -182,12 +190,33 @@ class AttemptServiceIntegrationTest extends IntegrationTestBase {
         void theSameWrongGuessTwiceCountsOnce() {
             service.start(player, q1.getId());
             guess(q1, 603);
+            pause();
 
             GuessResponse again = guess(q1, 603);
 
             assertThat(again.result()).isEqualTo(Result.DUPLICATE_GUESS);
             assertThat(again.bonusesUsed()).isEqualTo(1);
             assertThat(again.deadlineAt()).isEqualTo(START.plusSeconds(32));
+        }
+
+        @Test
+        void guessesLessThanHalfASecondApartAreRefused() {
+            service.start(player, q1.getId());
+            guess(q1, 603);
+            clock.advance(Duration.ofMillis(300));
+
+            assertThatThrownBy(() -> guess(q1, 604)).isInstanceOf(TooManyRequestsException.class);
+            QuestionAttempt a = attempts.findByPlayerIdAndQuestionId(player, q1.getId()).orElseThrow();
+            assertThat(a.getWrongGuessCount()).isEqualTo(1); // the refused guess left no trace
+        }
+
+        @Test
+        void aGuessAfterHalfASecondIsAccepted() {
+            service.start(player, q1.getId());
+            guess(q1, 603);
+            clock.advance(Duration.ofMillis(500));
+
+            assertThat(guess(q1, 604).result()).isEqualTo(Result.WRONG);
         }
 
         @Test
@@ -285,11 +314,11 @@ class AttemptServiceIntegrationTest extends IntegrationTestBase {
         }
 
         @Test
-        void manyWrongGuessesAtOnceNeverGiveMoreThanFiveBonuses() throws Exception {
+        void manyDifferentGuessesAtOnceLetOnlyOneThrough() throws Exception {
             service.start(player, q1.getId());
             long[] next = {5000};
 
-            runTogether(10, () -> {
+            List<Object> outcomes = runTogetherCatching(10, () -> {
                 long id;
                 synchronized (next) {
                     id = next[0]++;
@@ -297,14 +326,29 @@ class AttemptServiceIntegrationTest extends IntegrationTestBase {
                 return guess(q1, id);
             });
 
+            // the row lock makes them wait in line, and the time check refuses all but the first
+            assertThat(outcomes).filteredOn(GuessResponse.class::isInstance).hasSize(1);
+            assertThat(outcomes).filteredOn(TooManyRequestsException.class::isInstance).hasSize(9);
             QuestionAttempt a = attempts.findByPlayerIdAndQuestionId(player, q1.getId()).orElseThrow();
-            assertThat(a.getBonusesUsed()).isEqualTo(5);
-            assertThat(a.getWrongGuessCount()).isEqualTo(10);
-            assertThat(a.getDeadlineAt()).isEqualTo(START.plusSeconds(40));
+            assertThat(a.getBonusesUsed()).isEqualTo(1);
+            assertThat(a.getWrongGuessCount()).isEqualTo(1);
         }
 
         /** Runs the same call on several threads, released at the same moment. */
         private <T> List<T> runTogether(int threads, Callable<T> call) throws Exception {
+            List<T> results = new ArrayList<>();
+            for (Object o : runTogetherCatching(threads, call)) {
+                if (o instanceof Exception e) {
+                    throw e;
+                }
+                @SuppressWarnings("unchecked") T t = (T) o;
+                results.add(t);
+            }
+            return results;
+        }
+
+        /** Like runTogether, but each slot holds either the result or the exception that call threw. */
+        private <T> List<Object> runTogetherCatching(int threads, Callable<T> call) throws Exception {
             CountDownLatch go = new CountDownLatch(1);
             try (ExecutorService pool = Executors.newFixedThreadPool(threads)) {
                 List<Future<T>> futures = new ArrayList<>();
@@ -315,11 +359,15 @@ class AttemptServiceIntegrationTest extends IntegrationTestBase {
                     }));
                 }
                 go.countDown();
-                List<T> results = new ArrayList<>();
+                List<Object> outcomes = new ArrayList<>();
                 for (Future<T> f : futures) {
-                    results.add(f.get());
+                    try {
+                        outcomes.add(f.get());
+                    } catch (ExecutionException e) {
+                        outcomes.add(e.getCause());
+                    }
                 }
-                return results;
+                return outcomes;
             }
         }
     }

@@ -33,7 +33,7 @@ public class Guess {
     @Column(name = "is_valid", nullable = false)
     private boolean valid;
 
-    // filled by the database default (now())
+    // written by insertIfAbsent with the server clock (used for the minimum time between guesses)
     @Column(name = "guessed_at", insertable = false, updatable = false)
     private Instant guessedAt;
 

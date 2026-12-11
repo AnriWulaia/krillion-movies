@@ -5,6 +5,8 @@ import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
+import java.time.Instant;
+
 public interface GuessRepository extends JpaRepository<Guess, Long> {
 
     // How many distinct guesses an attempt has used (for the per-question limit).
@@ -17,12 +19,17 @@ public interface GuessRepository extends JpaRepository<Guess, Long> {
      */
     @Modifying
     @Query(value = """
-            INSERT INTO guess (attempt_id, media_type, tmdb_id, is_valid)
-            VALUES (:attemptId, :mediaType, :tmdbId, :valid)
+            INSERT INTO guess (attempt_id, media_type, tmdb_id, is_valid, guessed_at)
+            VALUES (:attemptId, :mediaType, :tmdbId, :valid, :guessedAt)
             ON CONFLICT (attempt_id, media_type, tmdb_id) DO NOTHING
             """, nativeQuery = true)
     int insertIfAbsent(@Param("attemptId") Long attemptId,
                        @Param("mediaType") String mediaType,
                        @Param("tmdbId") Long tmdbId,
-                       @Param("valid") boolean valid);
+                       @Param("valid") boolean valid,
+                       @Param("guessedAt") Instant guessedAt);
+
+    /** When the attempt's latest guess was made, or null if it has none yet. */
+    @Query("select max(g.guessedAt) from Guess g where g.attemptId = :attemptId")
+    Instant lastGuessAt(@Param("attemptId") Long attemptId);
 }

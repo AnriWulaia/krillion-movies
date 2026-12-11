@@ -28,6 +28,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
 import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.Optional;
@@ -134,12 +135,18 @@ public class AttemptService {
         if (guesses.countByAttemptId(attempt.getId()) >= props.maxGuessesPerQuestion()) {
             throw new TooManyRequestsException("Too many guesses for this question");
         }
+        // stops scripts from trying hundreds of answers in a few seconds; the row lock above
+        // means two guesses sent at once are checked one after the other
+        Instant lastGuess = guesses.lastGuessAt(attempt.getId());
+        if (lastGuess != null && Duration.between(lastGuess, now).toMillis() < props.minGuessIntervalMs()) {
+            throw new TooManyRequestsException("Too fast: wait a moment between guesses");
+        }
 
         Optional<QuestionValidAnswer> answer =
                 validAnswers.findById(new QuestionValidAnswerId(questionId, mediaType, tmdbId));
 
         // the same guess twice is ignored: no penalty and no extra time
-        boolean isNewGuess = guesses.insertIfAbsent(attempt.getId(), mediaType, tmdbId, answer.isPresent()) == 1;
+        boolean isNewGuess = guesses.insertIfAbsent(attempt.getId(), mediaType, tmdbId, answer.isPresent(), now) == 1;
         if (!isNewGuess) {
             return GuessResponse.duplicate(now, attempt, props.maxBonuses());
         }
