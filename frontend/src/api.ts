@@ -150,17 +150,28 @@ export function resetPlayerId(): void {
 
 // ---- fetch wrapper ------------------------------------------------------------------
 
+const REQUEST_TIMEOUT_MS = 12_000
+
 async function request<T>(method: string, path: string, body?: unknown, signal?: AbortSignal): Promise<T> {
   const headers: Record<string, string> = { 'X-Player-Id': playerId(), Accept: 'application/json' }
   if (body !== undefined) headers['Content-Type'] = 'application/json'
 
-  const res = await fetch(path, {
-    method,
-    headers,
-    body: body === undefined ? undefined : JSON.stringify(body),
-    credentials: 'same-origin',
-    signal,
-  })
+  // a server that hangs shows the error screen after a while instead of loading forever
+  const timeout = AbortSignal.timeout(REQUEST_TIMEOUT_MS)
+  let res: Response
+  try {
+    res = await fetch(path, {
+      method,
+      headers,
+      body: body === undefined ? undefined : JSON.stringify(body),
+      credentials: 'same-origin',
+      signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
+    })
+  } catch (e) {
+    if (signal?.aborted) throw e // the caller cancelled: not an error to show
+    if (timeout.aborted) throw new ApiError(0, 'TIMEOUT', 'The server is not answering. Try again in a moment.')
+    throw new ApiError(0, 'NETWORK', 'Could not reach the server. Check your connection.')
+  }
 
   if (!res.ok) {
     let code = `HTTP_${res.status}`

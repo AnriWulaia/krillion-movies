@@ -189,6 +189,14 @@ function Faq() {
       <dd>Extra under 40, Supporting from 40, Lead from 70, Director's Cut from 85 and Best Picture from 90.</dd>
       <dt>Can I play again?</dt>
       <dd>One run a day, the same prompts for everyone. New prompts at midnight UTC.</dd>
+      <dt>Where do the movies come from?</dt>
+      <dd>
+        Titles, people and the prompts' answers come from{' '}
+        <a href="https://www.themoviedb.org/" target="_blank" rel="noreferrer">
+          TMDB
+        </a>
+        . This product uses the TMDB API but is not endorsed or certified by TMDB.
+      </dd>
     </dl>
   )
 }

@@ -1,6 +1,8 @@
 package com.krillion.common;
 
+import org.springframework.dao.DataAccessResourceFailureException;
 import org.springframework.http.HttpStatus;
+import org.springframework.transaction.CannotCreateTransactionException;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.AuthenticationException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
@@ -47,6 +49,13 @@ public class GlobalExceptionHandler {
     ResponseEntity<ApiError> serviceUnavailable(ServiceUnavailableException e) {
         return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE)
                 .body(new ApiError("SERVICE_UNAVAILABLE", e.getMessage()));
+    }
+
+    /** The database is unreachable: say so quickly instead of a bare 500. */
+    @ExceptionHandler({DataAccessResourceFailureException.class, CannotCreateTransactionException.class})
+    ResponseEntity<ApiError> databaseDown(RuntimeException e) {
+        return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE)
+                .body(new ApiError("SERVICE_UNAVAILABLE", "The game is offline for a moment, try again shortly"));
     }
 
     @ExceptionHandler(MethodArgumentNotValidException.class)

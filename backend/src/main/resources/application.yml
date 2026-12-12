@@ -8,6 +8,13 @@ spring:
     url: ${DB_URL:jdbc:postgresql://localhost:5433/krillion}
     username: ${DB_USER}
     password: ${DB_PASSWORD}
+    # fail fast when the database is down, so the API answers 503 in seconds instead of hanging
+    hikari:
+      connection-timeout: 3000
+      validation-timeout: 2000
+      data-source-properties:
+        connectTimeout: 3
+        socketTimeout: 30
 
   jpa:
     open-in-view: false
@@ -18,7 +25,11 @@ spring:
     enabled: true
 
 krillion:
-  dev-seed: true
+  # the same 7 hand-made prompts every day (no TMDB key needed); turn off when the generator is on
+  dev-seed: ${DEV_SEED:true}
+  generator:
+    # build each day's prompts from TMDB (needs TMDB_API_KEY and DEV_SEED=false)
+    enabled: ${GENERATOR_ENABLED:false}
   timezone: UTC
   search:
     # local = seeded answers plus decoys (no TMDB key needed). Switch to tmdb once TMDB_API_KEY is real.

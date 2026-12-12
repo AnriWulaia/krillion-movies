@@ -79,6 +79,10 @@ export function Lobby({ daily, onStart, onLeaderboard }: HomeProps) {
           <li>Once the film rolls there is no pause and no going back.</li>
         </ol>
       </div>
+      <p className="credit-line">
+        Movie and TV data from <a href="https://www.themoviedb.org/" target="_blank" rel="noreferrer">TMDB</a>.
+        This product uses the TMDB API but is not endorsed or certified by TMDB.
+      </p>
     </section>
   )
 }

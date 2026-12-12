@@ -1,0 +1,26 @@
+# Production: SPRING_PROFILES_ACTIVE=prod (the Docker image sets it).
+# Real prompts from TMDB, real search, secure cookies, and the client's IP from the proxy.
+krillion:
+  dev-seed: false
+  generator:
+    enabled: true
+  search:
+    source: tmdb
+
+server:
+  # behind Caddy (or any proxy on a private network): trust its X-Forwarded-* headers, so the
+  # rate limits see each player's IP and not the proxy's
+  forward-headers-strategy: native
+  compression:
+    enabled: true
+  servlet:
+    session:
+      cookie:
+        secure: true
+
+spring:
+  web:
+    resources:
+      cache:
+        cachecontrol:
+          max-age: 1h

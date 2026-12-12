@@ -153,6 +153,8 @@ input { font: inherit; }
 .rules h3 { margin: 0 0 var(--s3); font-size: var(--step--1); font-weight: 600; letter-spacing: var(--track); text-transform: uppercase; color: var(--gold); }
 .rules ol { margin: 0; padding-left: 1.3em; color: var(--muted); display: grid; gap: var(--s2); }
 .rules li::marker { color: var(--gold-lo); font-variant-numeric: tabular-nums; }
+.credit-line { margin: var(--s5) 0 0; font-size: 0.75rem; color: var(--muted); }
+.credit-line a { color: var(--muted); }
 
 /* ---- the prompt ---- */
 .prompt-card { position: relative; padding: var(--s6) var(--s5); text-align: center; overflow: hidden; }
